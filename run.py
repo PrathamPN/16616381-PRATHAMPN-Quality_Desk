@@ -1,3 +1,10 @@
+try:
+    from dotenv import load_dotenv
+
+    load_dotenv()
+except ImportError:  # python-dotenv is optional; environment variables still work
+    pass
+
 import uvicorn
 
 from backend.app.main import create_app
