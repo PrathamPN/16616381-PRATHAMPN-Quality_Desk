@@ -1,1 +1,7 @@
 
+- Technology: React for frontend, FastAPI for backend and SQLite for database.
+- Design: Separate modules for inspection, lot management, rework, quarantine and dispatch.
+- Safety: Transactions for lot splitting, part-count conservation, two-cycle rework limit and fail-closed dispatch.
+- Trade-offs: Prioritized backend correctness and safety over advanced UI features due to the 90-minute limit.
+- AI usage: OpenCode helped generate code, documentation and tests. I reviewed its output and corrected issues where necessary.
+- Testing: 48 backend tests passed, covering safety rules, authentication, quarantine and dispatch.
