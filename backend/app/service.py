@@ -22,6 +22,16 @@ def _row(row: sqlite3.Row | None) -> dict | None:
     return dict(row) if row is not None else None
 
 
+def _lot_dict(row: sqlite3.Row | None) -> dict | None:
+    data = _row(row)
+    if data is None:
+        return None
+    for key in ("quarantined", "quarantine_terminal"):
+        if key in data:
+            data[key] = bool(data[key])
+    return data
+
+
 def _lot_or_404(conn: sqlite3.Connection, lot_id: str) -> sqlite3.Row:
     row = conn.execute("SELECT * FROM lots WHERE lot_id = ?", (lot_id,)).fetchone()
     if row is None:
@@ -133,7 +143,7 @@ def create_lot(conn: sqlite3.Connection, *, lot_id: str, part_no: str, machine: 
                      entity_type="lot", entity_id=lot_id,
                      details={"part_no": part_no, "machine": machine, "qty": qty})
         assert_lot_conservation(conn, lot_id)
-    return _row(conn.execute("SELECT * FROM lots WHERE lot_id = ?", (lot_id,)).fetchone())
+    return _lot_dict(conn.execute("SELECT * FROM lots WHERE lot_id = ?", (lot_id,)).fetchone())
 
 
 def _unique_child_id(conn: sqlite3.Connection, parent_id: str, suffix: str) -> str:
@@ -215,11 +225,11 @@ def split_lot(conn: sqlite3.Connection, *, lot_id: str, actor: dict, good_qty: i
                      "children": created, "note": note},
         )
         assert_lot_conservation(conn, lot_id)
-        parent = _row(conn.execute("SELECT * FROM lots WHERE lot_id = ?", (lot_id,)).fetchone())
+        parent = _lot_dict(conn.execute("SELECT * FROM lots WHERE lot_id = ?", (lot_id,)).fetchone())
 
     return {
         "parent": parent,
-        "children": [_row(conn.execute("SELECT * FROM lots WHERE lot_id = ?", (c,)).fetchone())
+        "children": [_lot_dict(conn.execute("SELECT * FROM lots WHERE lot_id = ?", (c,)).fetchone())
                       for c in created],
         "conservation": lot_conservation(conn, lot_id),
     }
@@ -430,7 +440,7 @@ def sign_containment(conn: sqlite3.Connection, *, lot_id: str, decision: str,
                      "previous_reason": lot["quarantine_reason"]},
         )
         assert_lot_conservation(conn, lot_id)
-        updated = _row(conn.execute("SELECT * FROM lots WHERE lot_id = ?", (lot_id,)).fetchone())
+        updated = _lot_dict(conn.execute("SELECT * FROM lots WHERE lot_id = ?", (lot_id,)).fetchone())
     return {"lot": updated, "decision": decision}
 
 
@@ -464,7 +474,7 @@ def finalize_lot(conn: sqlite3.Connection, *, lot_id: str, result: str, actor: d
             record_audit(conn, actor=actor["name"], role=actor["role"],
                          action="FINAL_INSPECTION_FAILED", entity_type="lot", entity_id=lot_id,
                          details={"note": note, "quarantine": quarantine})
-        updated = _row(conn.execute("SELECT * FROM lots WHERE lot_id = ?", (lot_id,)).fetchone())
+        updated = _lot_dict(conn.execute("SELECT * FROM lots WHERE lot_id = ?", (lot_id,)).fetchone())
     return {"lot": updated, "result": result, "quarantine": quarantine}
 
 
@@ -489,7 +499,7 @@ def dispatch_lot(conn: sqlite3.Connection, *, lot_id: str, actor: dict,
         record_audit(conn, actor=actor["name"], role=actor["role"], action="LOT_DISPATCHED",
                      entity_type="lot", entity_id=lot_id, details={"qty": lot["qty"], "note": note})
         assert_lot_conservation(conn, lot_id)
-        updated = _row(conn.execute("SELECT * FROM lots WHERE lot_id = ?", (lot_id,)).fetchone())
+        updated = _lot_dict(conn.execute("SELECT * FROM lots WHERE lot_id = ?", (lot_id,)).fetchone())
     return {"lot": updated}
 
 

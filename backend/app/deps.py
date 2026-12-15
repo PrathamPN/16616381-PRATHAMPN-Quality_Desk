@@ -4,7 +4,6 @@ import threading
 import time
 
 from fastapi import Depends, HTTPException, Request
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlite3 import Connection
 
 from .db import connect, utcnow
@@ -14,13 +13,15 @@ SESSION_TTL_HOURS = 12
 MAX_LOGIN_FAILURES = 5
 LOGIN_WINDOW_SECONDS = 60
 
-_bearer = HTTPBearer(auto_error=False)
 _failures: dict[str, list[float]] = {}
 _failures_lock = threading.Lock()
 
 
 def get_db(request: Request):
-    conn: Connection = connect(request.app.state.db_path)
+    # The dispatch gate gets a tight busy timeout: it must fail closed fast, never wait.
+    path = request.url.path
+    busy_timeout = 25 if path.startswith("/api/dispatch/check") else 5000
+    conn: Connection = connect(request.app.state.db_path, busy_timeout_ms=busy_timeout)
     try:
         yield conn
     finally:
@@ -64,15 +65,23 @@ def login_user(conn: Connection, name: str, pin: str) -> dict:
     }
 
 
+def bearer_token(request: Request) -> str | None:
+    header = request.headers.get("Authorization", "")
+    if not header.lower().startswith("bearer "):
+        return None
+    token = header[7:].strip()
+    return token or None
+
+
 def resolve_session_user(request: Request, conn: Connection) -> dict:
-    credentials: HTTPAuthorizationCredentials | None = _bearer(request)
-    if credentials is None or credentials.scheme.lower() != "bearer":
+    token = bearer_token(request)
+    if token is None:
         raise HTTPException(401, "Authentication required")
     row = conn.execute(
         """SELECT u.id, u.name, u.role, s.expires_at
            FROM sessions s JOIN users u ON u.id = s.user_id
            WHERE s.token_hash = ? AND u.active = 1""",
-        (hash_token(credentials.credentials),),
+        (hash_token(token),),
     ).fetchone()
     if not row or row["expires_at"] < utcnow():
         raise HTTPException(401, "Session expired or invalid")
